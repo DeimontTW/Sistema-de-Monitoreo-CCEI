@@ -30,7 +30,7 @@ El sistema se divide en dos componentes:
 ## Estructura del repositorio
 
 ```text
-├── hardware/                 # Código fuente (.ino), diagram.json y libraries.txt para Wokwi / Arduino Mega
+├── Prototipo Hardware/       # Código fuente (.ino), diagram.json y libraries.txt para Wokwi / Arduino Mega
 ├── Prototipo SOFTWARE.html   # Aplicación web autónoma (HTML único ejecutable en navegador)
 └── README.md                 # Documentación inicial e instrucciones de ejecución
 ```
