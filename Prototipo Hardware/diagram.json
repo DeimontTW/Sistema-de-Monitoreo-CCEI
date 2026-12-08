@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "author": "Equipo Calculo Integral UADY",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ctrl",
+      "top": -38.4,
+      "left": -182.4,
+      "attrs": { "text": "UNIDAD CENTRAL (Arduino Mega + Reloj RTC DS1307)" }
+    },
+    { "type": "wokwi-ds1307", "id": "rtc1", "top": 33, "left": -115.1, "attrs": {} },
+    { "type": "wokwi-arduino-mega", "id": "mega", "top": 154.2, "left": -90, "attrs": {} },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_mesa",
+      "top": -96,
+      "left": 480,
+      "attrs": { "text": "MESA PILOTO: 4 PLACAS DE PESO REALES (HX711 + GALGA 50kg)" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_s1",
+      "top": -67,
+      "left": 470,
+      "attrs": { "text": "ASIENTO S1 (DT:22, SCK:23)" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "placa_s1",
+      "top": -26.2,
+      "left": 453.8,
+      "attrs": { "type": "50kg" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_s2",
+      "top": -67,
+      "left": 790,
+      "attrs": { "text": "ASIENTO S2 (DT:24, SCK:25)" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "placa_s2",
+      "top": -45,
+      "left": 790,
+      "attrs": { "type": "50kg" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_s3",
+      "top": 489.6,
+      "left": 470.4,
+      "attrs": { "text": "ASIENTO S3 (DT:26, SCK:27)" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "placa_s3",
+      "top": 309.8,
+      "left": 473,
+      "attrs": { "type": "50kg" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_s4",
+      "top": 188,
+      "left": 790,
+      "attrs": { "text": "ASIENTO S4 (DT:28, SCK:29)" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "placa_s4",
+      "top": 210,
+      "left": 790,
+      "attrs": { "type": "50kg" }
+    }
+  ],
+  "connections": [
+    [ "rtc1:5V", "mega:5V.1", "red", [] ],
+    [ "rtc1:GND", "mega:GND.3", "black", [] ],
+    [ "rtc1:SDA", "mega:20", "green", [] ],
+    [ "rtc1:SCL", "mega:21", "yellow", [] ],
+    [ "placa_s1:VCC", "mega:5V", "red", [] ],
+    [ "placa_s1:GND", "mega:GND.2", "black", [] ],
+    [ "placa_s1:DT", "mega:22", "blue", [] ],
+    [ "placa_s1:SCK", "mega:23", "cyan", [] ],
+    [ "placa_s2:VCC", "mega:5V", "red", [] ],
+    [ "placa_s2:GND", "mega:GND.2", "black", [] ],
+    [ "placa_s2:DT", "mega:24", "purple", [] ],
+    [ "placa_s2:SCK", "mega:25", "violet", [] ],
+    [ "placa_s3:VCC", "mega:5V", "red", [] ],
+    [ "placa_s3:GND", "mega:GND.2", "black", [] ],
+    [ "placa_s3:DT", "mega:26", "green", [] ],
+    [ "placa_s3:SCK", "mega:27", "limegreen", [] ],
+    [ "placa_s4:VCC", "mega:5V", "red", [] ],
+    [ "placa_s4:GND", "mega:GND.2", "black", [] ],
+    [ "placa_s4:DT", "mega:28", "orange", [] ],
+    [ "placa_s4:SCK", "mega:29", "gold", [] ]
+  ],
+  "dependencies": {}
+}
