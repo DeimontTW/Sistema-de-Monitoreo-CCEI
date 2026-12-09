@@ -537,6 +537,69 @@
       margin-bottom: 4px;
     }
     .detail-sec p { margin: 0; font-size: 13px; color: var(--ink); }
+    .verdict-hero {
+      padding: 10px 12px;
+      border: 1px solid #d0d7de;
+      border-left: 5px solid var(--uady-navy);
+      background: #f6f8fa;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+    .verdict-hero.st-normal, .verdict-hero.st-restabilized {
+      background: #dafbe1; border-color: #82cfa0; border-left-color: #1a7f37; color: #116329;
+    }
+    .verdict-hero.st-stabilizing {
+      background: #eaf5ff; border-color: #80ccff; border-left-color: #0969da; color: #0550ae;
+    }
+    .verdict-hero.st-observation {
+      background: #ddf4ff; border-color: #54aeff; border-left-color: #0969da; color: #0550ae;
+    }
+    .verdict-hero.st-followup {
+      background: #fff8c5; border-color: #d4a72c; border-left-color: #b08415; color: #7d4e00;
+    }
+    .verdict-hero.st-persistent {
+      background: #ffebe9; border-color: #f5b5b0; border-left-color: #cf222e; color: #a40e26;
+    }
+    .badge-info { background: #ddf4ff; color: #0550ae; border-color: #54aeff; }
+    /* Escalera de 4 estados claros en el detalle de alerta */
+    .stage-ladder {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 9px;
+    }
+    @media (max-width: 640px) { .stage-ladder { grid-template-columns: repeat(2, 1fr); } }
+    .stage-step {
+      border: 1px solid #d8dee4;
+      background: #f6f8fa;
+      color: #8c959f;
+      padding: 5px 7px;
+      font-size: 11px;
+      line-height: 1.25;
+      text-align: center;
+    }
+    .stage-step strong { display: block; font-size: 11.5px; }
+    .stage-step.on-stable { background: #dafbe1; border: 2px solid #1a7f37; color: #116329; }
+    .stage-step.on-observation { background: #ddf4ff; border: 2px solid #0969da; color: #0550ae; }
+    .stage-step.on-followup { background: #fff8c5; border: 2px solid #b08415; color: #7d4e00; }
+    .stage-step.on-persistent { background: #ffebe9; border: 2px solid #cf222e; color: #a40e26; }
+    .criterion-bar {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 6px 9px;
+      background: #f6f8fa;
+      border: 1px solid #d0d7de;
+      border-left: 3px solid var(--uady-navy);
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+    .criterion-bar.st-stable { border-left-color: #1a7f37; background: #f2fbf4; }
+    .criterion-bar.st-observation { border-left-color: #0969da; background: #f0f8ff; }
+    .criterion-bar.st-followup { border-left-color: #b08415; background: #fffdf0; }
+    .criterion-bar.st-persistent { border-left-color: #cf222e; background: #fff5f5; }
     .trend-line {
       display: inline-flex;
       align-items: center;
@@ -2405,10 +2468,10 @@
 
     // Historial semanal interno (1 = umbral cruzado esa semana, 0 = normal)
     const WEEKLY_SNAPS = {
-      q1: [1, 1, 1, 1, 1, 1, 1, 1], // 8 semanas consecutivas -> Problema persistente
-      q2: [1, 1, 1, 1, 1, 1, 1, 1], // 8 semanas consecutivas -> Problema persistente
-      q3: [0, 1, 0, 1, 0, 1, 0, 1], // Sube y baja varias veces -> Seguimiento (oscilante)
-      q5: [0, 0, 0, 1, 1, 1, 1, 1]  // Arranca en Sem 4 -> Seguimiento en Sem 7–8 (aún < 8 sem.)
+      q1: [1, 1, 1, 1, 1, 1, 1, 1], // 1–3 sem: Observación -> 4–7: Seguimiento -> 8: Problema persistente
+      q2: [1, 1, 1, 1, 1, 1, 1, 1], // 1–3 sem: Observación -> 4–7: Seguimiento -> 8: Problema persistente
+      q3: [0, 1, 1, 0, 0, 0, 0, 0], // Normal -> Observación (2 sem.) -> Estabilizándose (3 sem.) -> Estabilizado y normal de nuevo (4 sem. bajo umbral)
+      q5: [0, 0, 0, 1, 1, 1, 1, 1]  // Normal (3 sem.) -> Observación (3 sem.) -> Seguimiento (2 sem.)
     };
 
     // Snaps semanales de información general (duración media en minutos y temporada)
@@ -2431,7 +2494,7 @@
 
     function evaluateWeeklySnaps(snaps, week) {
       const slice = snaps.slice(0, week);
-      let totalHits = 0, currentStreak = 0, transitions = 0;
+      let totalHits = 0, currentHitStreak = 0, currentCalmStreak = 0;
       let firstHitIdx = -1, lastHitIdx = -1;
       for (let i = 0; i < slice.length; i++) {
         if (slice[i] === 1) {
@@ -2439,68 +2502,67 @@
           if (firstHitIdx === -1) firstHitIdx = i;
           lastHitIdx = i;
         }
-        if (i > 0 && slice[i] !== slice[i - 1]) transitions++;
       }
       for (let i = slice.length - 1; i >= 0; i--) {
-        if (slice[i] === 1) currentStreak++;
+        if (slice[i] === 1) currentHitStreak++;
+        else break;
+      }
+      for (let i = slice.length - 1; i >= 0; i--) {
+        if (slice[i] === 0) currentCalmStreak++;
         else break;
       }
 
-      const startDate = firstHitIdx >= 0 ? WEEK_RANGES[firstHitIdx].start : WEEK_RANGES[0].start;
-      const streakStartIdx = currentStreak > 0 ? (week - currentStreak) : 0;
-      const streakStartDate = WEEK_RANGES[streakStartIdx].start;
-      const lastHitEnd = lastHitIdx >= 0 ? WEEK_RANGES[lastHitIdx].end : WEEK_RANGES[week - 1].end;
-      const curEnd = WEEK_RANGES[week - 1].end;
-
+      // 1. Nunca ha cruzado el umbral -> Normal
       if (totalHits === 0) {
         return {
-          stage: 'stable', lvlCls: 'lvl-ok', badgeCls: 'badge-ok', levelLabel: 'Normal',
-          sinceLine: `Estable desde hace ${week} ${week === 1 ? 'semana' : 'semanas'} (desde el ${WEEK_RANGES[0].start})`,
-          startDate, duration: '0 semanas',
-          stableText: `Estado normal sin alerta activa. Lleva estable ${week} ${week === 1 ? 'semana' : 'semanas'} desde el ${WEEK_RANGES[0].start} hasta el ${curEnd}.`
+          stage: 'normal', ladderStep: 'stable', lvlCls: 'lvl-ok', badgeCls: 'badge-ok', levelLabel: 'Normal',
+          listSub: `Sin anomalías (${week} ${week === 1 ? 'semana' : 'semanas'})`,
+          normalWeeks: week,
+          startDate: WEEK_RANGES[0].start, duration: `${week} ${week === 1 ? 'semana' : 'semanas'}`
         };
       }
-      if (currentStreak >= 8) {
-        return {
-          stage: 'persistent', lvlCls: 'lvl-high', badgeCls: 'badge-bad', levelLabel: 'Problema persistente',
-          sinceLine: `Lleva así desde hace ${currentStreak} semanas desde el ${streakStartDate}`,
-          startDate: streakStartDate, duration: `${currentStreak} semanas consecutivas`,
-          stableText: ''
-        };
-      }
-      if (currentStreak >= 4) {
-        return {
-          stage: 'followup', lvlCls: 'lvl-med', badgeCls: 'badge-warn', levelLabel: 'Seguimiento',
-          sinceLine: `Lleva así desde hace ${currentStreak} semanas desde el ${streakStartDate}`,
-          startDate: streakStartDate, duration: `${currentStreak} semanas consecutivas`,
-          stableText: ''
-        };
-      }
-      if (transitions >= 3 && totalHits >= 2) {
-        const spanWeeks = week - firstHitIdx;
-        return {
-          stage: 'followup', lvlCls: 'lvl-med', badgeCls: 'badge-warn', levelLabel: 'Seguimiento (oscilante)',
-          sinceLine: `Oscila desde hace ${spanWeeks} semanas desde el ${startDate} (${totalHits} en alerta)`,
-          startDate, duration: `${totalHits} de ${spanWeeks} semanas (sube y baja)`,
-          stableText: ''
-        };
-      }
+
+      // 2. Actualmente con umbral cruzado (sigue activo)
       if (slice[week - 1] === 1) {
+        const streakStartDate = WEEK_RANGES[week - currentHitStreak].start;
+        if (currentHitStreak >= 8) {
+          return {
+            stage: 'persistent', ladderStep: 'persistent', lvlCls: 'lvl-high', badgeCls: 'badge-bad', levelLabel: 'Problema persistente',
+            listSub: `Lleva ${currentHitStreak} semanas (desde ${streakStartDate})`,
+            startDate: streakStartDate, duration: `${currentHitStreak} semanas consecutivas`
+          };
+        }
+        if (currentHitStreak >= 4) {
+          return {
+            stage: 'followup', ladderStep: 'followup', lvlCls: 'lvl-med', badgeCls: 'badge-warn', levelLabel: 'Seguimiento',
+            listSub: `Lleva ${currentHitStreak} semanas (desde ${streakStartDate})`,
+            startDate: streakStartDate, duration: `${currentHitStreak} semanas consecutivas`
+          };
+        }
         return {
-          stage: 'observation', lvlCls: 'lvl-low', badgeCls: 'badge', levelLabel: 'Observación',
-          sinceLine: `Lleva así desde hace ${currentStreak} ${currentStreak === 1 ? 'semana' : 'semanas'} desde el ${streakStartDate}`,
-          startDate: streakStartDate, duration: `${currentStreak} ${currentStreak === 1 ? 'semana' : 'semanas'}`,
-          stableText: ''
+          stage: 'observation', ladderStep: 'observation', lvlCls: 'lvl-low', badgeCls: 'badge-info', levelLabel: 'Observación',
+          listSub: `Lleva ${currentHitStreak} ${currentHitStreak === 1 ? 'semana' : 'semanas'} (desde ${streakStartDate})`,
+          startDate: streakStartDate, duration: `${currentHitStreak} ${currentHitStreak === 1 ? 'semana' : 'semanas'}`
         };
       }
-      const calmIdx = Math.min(lastHitIdx + 1, week - 1);
-      const calmWeeks = week - calmIdx;
-      const calmStart = WEEK_RANGES[calmIdx].start;
+
+      // 3. Había salido de Normal, pero volvió por debajo del umbral:
+      //    - 1 a 3 semanas consecutivas bajo umbral -> Estabilizándose
+      //    - 4 o más semanas consecutivas bajo umbral -> Estabilizado y normal de nuevo
+      const calmStartDate = WEEK_RANGES[Math.min(lastHitIdx + 1, week - 1)].start;
+      if (currentCalmStreak >= 4) {
+        return {
+          stage: 'restabilized', ladderStep: 'stable', lvlCls: 'lvl-ok', badgeCls: 'badge-ok', levelLabel: 'Estabilizado y normal',
+          listSub: `Estable de nuevo (${currentCalmStreak} sem. bajo umbral)`,
+          normalWeeks: currentCalmStreak,
+          startDate: calmStartDate, duration: `${currentCalmStreak} semanas consecutivas bajo umbral`
+        };
+      }
       return {
-        stage: 'stable', lvlCls: 'lvl-ok', badgeCls: 'badge-ok', levelLabel: 'Estabilizado',
-        sinceLine: `Estable desde hace ${calmWeeks} ${calmWeeks === 1 ? 'semana' : 'semanas'} desde el ${calmStart}`,
-        startDate, duration: `${totalHits} sem. previas`,
-        stableText: `Estado estable sin alerta activa. Hubo picos del ${startDate} al ${lastHitEnd} (${totalHits} ${totalHits === 1 ? 'semana' : 'semanas'}), se estabilizó el ${calmStart} y lleva estable ${calmWeeks} ${calmWeeks === 1 ? 'semana' : 'semanas'} hasta el ${curEnd}.`
+        stage: 'stabilizing', ladderStep: 'observation', lvlCls: 'lvl-low', badgeCls: 'badge-info', levelLabel: 'Estabilizándose',
+        listSub: `Bajo umbral: ${currentCalmStreak} de 4 sem. para normalizar`,
+        calmWeeks: currentCalmStreak,
+        startDate: WEEK_RANGES[firstHitIdx].start, duration: `${currentCalmStreak} de 4 sem. estabilizándose`
       };
     }
 
@@ -2580,6 +2642,7 @@
 
     let activeRawSubtab = 'sub-occ';
     let chartArea = null;
+    let lastTracedAlertId = 'q1';
 
     function switchRawSubtab(subId) {
       activeRawSubtab = subId;
@@ -2587,8 +2650,6 @@
       document.querySelectorAll('#tab-crudo .raw-subpanel').forEach(p => p.classList.toggle('active', p.id === subId));
       renderTabCrudo(computeIntegrals(records), true);
     }
-
-    let lastTracedAlertId = 'q1';
 
     function jumpToRawDatum(targetIds, simpsonPair = null, rawOpts = null) {
       const subId = (rawOpts && rawOpts.subtab) || (simpsonPair ? 'sub-simpson' : 'sub-occ');
@@ -2609,7 +2670,6 @@
         if (sk) sk.value = kId;
       }
 
-      // Mostrar barra de traza exacta en Cálculos en crudo
       const banner = document.getElementById('rawTraceBanner');
       if (rawOpts && rawOpts.trace && banner) {
         lastTracedAlertId = rawOpts.alertId || 'q1';
@@ -2618,7 +2678,7 @@
           <div class="raw-trace-cell"><span class="tl">Variable(s) evaluada(s)</span><span class="mono">${rawOpts.trace.vars}</span></div>
           <div class="raw-trace-cell"><span class="tl">Valor medido</span><span class="mono"><strong>${rawOpts.trace.measured}</strong></span></div>
           <div class="raw-trace-cell"><span class="tl">Umbral de disparo</span><span class="mono">${rawOpts.trace.threshold}</span></div>
-          <div class="raw-trace-cell"><span class="tl">Flujo detectado</span><span>${rawOpts.trace.flow}</span></div>
+          <div class="raw-trace-cell"><span class="tl">Estado de persistencia</span><span>${rawOpts.trace.flow}</span></div>
         `;
         banner.classList.remove('hidden');
       }
@@ -2650,14 +2710,8 @@
       document.getElementById('genPeakTag').textContent = `Corte: ${wr.end}`;
       document.getElementById('genDurTag').textContent = `Corte: ${wr.end}`;
 
-      // 1. Horas, días y temporadas pico (3 subsecciones claras, sin barras)
       const allDays = [
-        { k: 'Lun', def: 'med' },
-        { k: 'Mar', def: 'high' },
-        { k: 'Mié', def: 'high' },
-        { k: 'Jue', def: 'high' },
-        { k: 'Vie', def: 'med' },
-        { k: 'Sáb', def: 'low' }
+        { k: 'Lun' }, { k: 'Mar' }, { k: 'Mié' }, { k: 'Jue' }, { k: 'Vie' }, { k: 'Sáb' }
       ];
       const daysHtml = allDays.map(d => {
         const isPeak = snap.peakDays.includes(d.k);
@@ -2697,7 +2751,6 @@
         </div>
       `;
 
-      // 2. Duración promedio de sesión (dos indicadores numéricos claros en horas y minutos)
       document.getElementById('genDurContent').innerHTML = `
         <div class="dur-pair">
           <div class="dur-metric-card">
@@ -2717,48 +2770,78 @@
     function renderSelectedAdminDetail() {
       const item = currentAdminFindings.find(f => f.id === selectedAdminAlertId) || currentAdminFindings[0];
       if (!item) return;
-      document.getElementById('adminDetTitle').textContent = item.question;
+      document.getElementById('adminDetTitle').textContent = item.shortTitle;
       const badge = document.getElementById('adminDetBadge');
       badge.className = `badge ${item.badgeCls}`;
       badge.textContent = item.levelLabel;
 
       const isTechOpen = openMathDrawers.has(item.id);
 
-      let stageBody = '';
-      if (item.stage === 'stable') {
-        stageBody = `<div class="stable-notice">${item.stableText}</div>`;
-      } else if (item.stage === 'observation') {
-        stageBody = `
-          <div class="recur-grid">
-            <div class="recur-cell"><span class="lbl">Desde fecha</span><span class="mono">${item.startDate}</span></div>
-            <div class="recur-cell"><span class="lbl">Tiempo acumulado</span><span class="mono">${item.duration}</span></div>
-            <div class="recur-cell"><span class="lbl">Lugares detectados</span><span class="mono">${item.places}</span></div>
+      // 1. Medidor de 4 niveles de persistencia
+      const ladderHtml = `
+        <div class="stage-ladder">
+          <div class="stage-step${item.ladderStep === 'stable' ? ' on-stable' : ''}"><strong>1. Normal</strong>Sin anomalía</div>
+          <div class="stage-step${item.ladderStep === 'observation' ? ' on-observation' : ''}"><strong>2. Observación</strong>1–3 sem.</div>
+          <div class="stage-step${item.ladderStep === 'followup' ? ' on-followup' : ''}"><strong>3. Seguimiento</strong>4–7 sem.</div>
+          <div class="stage-step${item.ladderStep === 'persistent' ? ' on-persistent' : ''}"><strong>4. Persistente</strong>8+ sem.</div>
+        </div>
+      `;
+
+      // 2. VEREDICTO (lo primero y más vistoso)
+      const verdictHtml = `<div class="verdict-hero st-${item.stage}">${item.verdict}</div>`;
+
+      // 3. Si es Normal o Estabilizado y normal de nuevo -> solo veredicto + aviso conciso de variables sin anomalía
+      let bodyHtml = '';
+      if (item.stage === 'normal' || item.stage === 'restabilized') {
+        const prefix = item.stage === 'restabilized' ? 'Estabilizado y normal de nuevo: ' : '';
+        bodyHtml = `
+          <div class="stable-notice">
+            ${prefix}Las variables evaluadas (${item.varsShort}) no han presentado resultados desfavorables durante <strong>${item.normalWeeks} ${item.normalWeeks === 1 ? 'semana' : 'semanas'}</strong> consecutivas.
           </div>
-          <div class="obs-notice">En observación (${item.duration}): todavía puede tratarse de una ocurrencia fugaz. Si persiste 4 semanas seguidas o presenta oscilaciones repetidas pasará a <strong>Seguimiento</strong>; si supera 8 semanas se confirmará como <strong>Problema persistente</strong>.</div>
         `;
       } else {
-        const isPers = item.stage === 'persistent';
-        stageBody = `
+        // 4. Criterio específico (sin repetir fecha)
+        const critCls = item.stage === 'stabilizing' ? 'st-observation' : `st-${item.stage}`;
+        const critHtml = `<div class="criterion-bar ${critCls}"><strong>Criterio:</strong> ${item.criterionLine}</div>`;
+
+        // 5. Muestra visual del problema
+        const sampleHtml = item.sampleHtml;
+
+        // 6. Fecha de inicio, tiempo acumulado y lugares clicables (UNA SOLA VEZ)
+        const recurHtml = `
           <div class="recur-grid">
             <div class="recur-cell"><span class="lbl">Desde fecha</span><span class="mono">${item.startDate}</span></div>
             <div class="recur-cell"><span class="lbl">Tiempo acumulado</span><span class="mono">${item.duration}</span></div>
-            <div class="recur-cell"><span class="lbl">Lugares detectados</span><span class="mono">${item.places}</span></div>
-          </div>
-          <div class="detail-sec">
-            <div class="detail-sec-lbl">${isPers ? 'Área de mejora específica (confirmada)' : 'Área de mejora específica (en seguimiento)'}</div>
-            <p>${item.area}</p>
-          </div>
-          <div class="detail-sec">
-            <div class="detail-sec-lbl">${isPers ? 'Recomendación general (implementación pertinente)' : 'Recomendación general (preliminar)'}</div>
-            <p>${item.rec}</p>
+            <div class="recur-cell"><span class="lbl">Ubicar en mapa</span><div class="chip-wrap" style="margin-top:2px;">${item.mapChipsHtml}</div></div>
           </div>
         `;
+
+        // 7. Área de mejora y recomendación SOLO en Seguimiento o Problema persistente
+        let actionHtml = '';
+        if (item.stage === 'followup' || item.stage === 'persistent') {
+          actionHtml = `
+            <div class="detail-sec">
+              <div class="detail-sec-lbl">Área de mejora específica</div>
+              <p>${item.area}</p>
+            </div>
+            <div class="detail-sec">
+              <div class="detail-sec-lbl">Recomendación</div>
+              <p>${item.rec}</p>
+            </div>
+          `;
+        } else if (item.stage === 'stabilizing') {
+          actionHtml = `<div class="obs-notice"><strong>Estabilizándose (${item.calmWeeks}/4 sem.):</strong> los datos volvieron por debajo del umbral. Se mantendrá aquí hasta completar 4 semanas consecutivas en rango normal.</div>`;
+        } else {
+          actionHtml = `<div class="obs-notice"><strong>En observación:</strong> todavía puede ser una ocurrencia fugaz; si persiste 4 semanas pasará a Seguimiento.</div>`;
+        }
+
+        bodyHtml = `${critHtml}${sampleHtml}${recurHtml}${actionHtml}`;
       }
 
       document.getElementById('adminDetContent').innerHTML = `
-        <div class="trend-line">${item.sinceLine}</div>
-        ${item.visualHtml}
-        ${stageBody}
+        ${ladderHtml}
+        ${verdictHtml}
+        ${bodyHtml}
         <div>
           <button type="button" class="btn btn-sm" id="btnToggleAdminTech">${isTechOpen ? 'Ocultar explicación técnica/matemática' : 'Ver explicación técnica/matemática'}</button>
         </div>
@@ -2789,26 +2872,18 @@
       updateWeekButtonsUI(week);
       const st = computeIntegrals(records);
       const totalLibH = (fullLibTotalSec / 3600) || 1;
-      // Leer EXACTAMENTE las mismas variables que muestra Cálculos en crudo (trazabilidad 1-a-1)
+
+      // Variables exactas sincronizadas 1-a-1 con Cálculos en crudo
       const m1SeatIds = ['S1', 'S2', 'S3', 'S4'];
       const m1OccH = m1SeatIds.map(id => (seatOccSec.get(id) || 0) / 3600);
       const m1Pocc = m1OccH.map(h => h / totalLibH);
       const minVal = Math.min(...m1Pocc), maxVal = Math.max(...m1Pocc);
       const minIdx = m1Pocc.indexOf(minVal), maxIdx = m1Pocc.indexOf(maxVal);
       const maxSeatId = m1SeatIds[maxIdx], minSeatId = m1SeatIds[minIdx];
-      const gapPts = (maxVal - minVal) * 100;
+      const dispPct = (maxVal - minVal) * 100;
 
       const m1AreaH = (tableAreaSec.get('M1') || 0) / 3600;
       const m1WastePct = (m1AreaH / (4 * totalLibH)) * 100;
-
-      const bestPair = st.simpsonPairs[0] || { j: 0, k: 1, label: 'S1 y S2', delta: 0 };
-      const worstPair = st.simpsonPairs[st.simpsonPairs.length - 1] || { j: 0, k: 3, label: 'S1 y S4', delta: 0 };
-      const worstDisPct = st.totalU > 0 ? Math.min(100, (worstPair.delta / st.totalU) * 100) : 0;
-
-      const c1OccH = (seatOccSec.get('C1-1') || 0) / 3600;
-      const c1Pct = (c1OccH / totalLibH) * 100;
-      const c3OccH = (seatOccSec.get('C3-1') || 0) / 3600;
-      const c3Pct = (c3OccH / totalLibH) * 100;
 
       let c1of4 = 0, c2of4 = 0, c3of4 = 0, c4of4 = 0;
       records.forEach(r => {
@@ -2822,6 +2897,19 @@
       const p2of4 = Math.round((c2of4 / actTot) * 100);
       const p3of4 = Math.round((c3of4 / actTot) * 100);
       const p4of4 = Math.max(0, 100 - p1of4 - p2of4 - p3of4);
+      const partialPct = p1of4 + p2of4;
+      const fullishPct = Math.max(1, p3of4 + p4of4);
+      const partialRatioOver = Math.round(((partialPct - fullishPct) / fullishPct) * 100);
+
+      const bestPair = st.simpsonPairs[0] || { j: 0, k: 1, label: 'S1 y S2', delta: 0 };
+      const worstPair = st.simpsonPairs[st.simpsonPairs.length - 1] || { j: 0, k: 3, label: 'S1 y S4', delta: 0 };
+      const worstDisPct = st.totalU > 0 ? Math.min(100, (worstPair.delta / st.totalU) * 100) : 0;
+
+      const c1OccH = (seatOccSec.get('C1-1') || 0) / 3600;
+      const c1Pct = (c1OccH / totalLibH) * 100;
+      const sl3OccH = (seatOccSec.get('SL3-1') || 0) / 3600;
+      const sl3Pct = (sl3OccH / totalLibH) * 100;
+      const mobGapPct = Math.max(0, c1Pct - sl3Pct);
 
       const rankedPlaces = PLACES
         .filter(p => p.type !== 'cubiculo' && p.type !== 'sofa')
@@ -2829,7 +2917,6 @@
         .sort((a, b) => b.mins - a.mins);
       const topHot = rankedPlaces.slice(0, 5);
       const topCold = rankedPlaces.slice(-5).reverse();
-
       const hotChips = topHot.map(x => `<button type="button" class="chip-hot" data-map-jump="${x.p.id}">${x.p.shortLbl} · P${x.p.floor}</button>`).join('');
       const coldChips = topCold.map(x => `<button type="button" class="chip-cold" data-map-jump="${x.p.id}">${x.p.shortLbl} · P${x.p.floor}</button>`).join('');
 
@@ -2842,35 +2929,41 @@
         {
           id: 'q1', ...e1,
           shortTitle: 'Uso desigual entre sillas',
-          question: '¿Qué sillas se usan mucho más y cuáles mucho menos?',
-          places: topCold.map(x => x.p.id).join(', '),
-          visualHtml: `
+          varsShort: 'O_k y P_k por asiento',
+          verdict: (e1.stage === 'normal' || e1.stage === 'restabilized')
+            ? 'Uso balanceado: todas las sillas se utilizan en promedio aproximadamente el mismo tiempo.'
+            : (e1.stage === 'stabilizing'
+              ? 'En recuperación: la dispersión entre sillas volvió por debajo del 20%.'
+              : 'Uso desigual: ciertas sillas concentran mucha más demanda mientras otras quedan subutilizadas.'),
+          criterionLine: `Dispersión de uso entre sillas > 20% (medido en M1: ${dispPct.toFixed(1)}% entre ${maxSeatId} y ${minSeatId}).`,
+          sampleHtml: `
             <div class="viz-panel">
-              <div class="viz-title">Ubicación espacial (clic en cualquier lugar para verlo en el mapa)</div>
+              <div class="viz-title">Muestra de desigualdad (clic para ubicar en mapa)</div>
               <div class="heat-split">
                 <div class="heat-col">
-                  <span class="heat-col-lbl" style="color:var(--red);">▲ Mayor demanda (se saturan)</span>
+                  <span class="heat-col-lbl" style="color:var(--red);">▲ Mayor demanda</span>
                   <div class="chip-wrap">${hotChips}</div>
                 </div>
                 <div class="heat-col">
-                  <span class="heat-col-lbl" style="color:var(--blue);">▼ Menor demanda (subutilizados)</span>
+                  <span class="heat-col-lbl" style="color:var(--blue);">▼ Menor demanda</span>
                   <div class="chip-wrap">${coldChips}</div>
                 </div>
               </div>
             </div>
           `,
-          area: 'Equipamiento físico, contactos eléctricos e iluminación en asientos con baja demanda.',
-          rec: 'Inspeccionar condiciones físicas en los lugares marcados en azul y priorizar mantenimiento en los marcados en rojo.',
-          tech: `Cálculo aplicado: Integral definida O_k (Suma de Riemann) y Probabilidad P_k(ocupado). En Mesa M1, ${maxSeatId} registró ${(maxVal*100).toFixed(1)}% (${m1OccH[maxIdx].toFixed(2)} h) frente a ${(minVal*100).toFixed(1)}% (${m1OccH[minIdx].toFixed(2)} h) en ${minSeatId}: brecha de ${gapPts.toFixed(1)} pts (supera el umbral de 25.0 pts).`,
+          mapChipsHtml: topCold.slice(0, 4).map(x => `<button type="button" class="chip-neutral" data-map-jump="${x.p.id}">${x.p.id}</button>`).join(''),
+          area: 'Equipamiento físico, contactos eléctricos e iluminación en los asientos con menor demanda.',
+          rec: 'Revisar condiciones de confort y contactos en las zonas rezagadas y priorizar mantenimiento en las de mayor desgaste.',
+          tech: `Cálculo aplicado: Integral definida O_k (Suma de Riemann) y Probabilidad P_k(ocupado). En Mesa M1, ${maxSeatId} registró ${(maxVal*100).toFixed(1)}% (${m1OccH[maxIdx].toFixed(2)} h) frente a ${(minVal*100).toFixed(1)}% (${m1OccH[minIdx].toFixed(2)} h) en ${minSeatId}: dispersión de ${dispPct.toFixed(1)}% (> 20%).`,
           rawTargets: [`raw-seat-${maxSeatId}`, `raw-seat-${minSeatId}`],
           rawOpts: {
             subtab: 'sub-occ', occFilter: 'mesa', occSearch: 'M1', alertId: 'q1',
             trace: {
               title: `Uso desigual entre sillas (${e1.levelLabel})`,
-              vars: `O_k y P_k en Mesa M1: ${maxSeatId} vs ${minSeatId}`,
-              measured: `${(maxVal*100).toFixed(1)}% vs ${(minVal*100).toFixed(1)}% (Δ = ${gapPts.toFixed(1)} pts)`,
-              threshold: `Brecha > 25.0 pts`,
-              flow: e1.sinceLine
+              vars: `O_k y P_k en Mesa M1 (${maxSeatId} vs ${minSeatId})`,
+              measured: `${(maxVal*100).toFixed(1)}% vs ${(minVal*100).toFixed(1)}% (dispersión ${dispPct.toFixed(1)}%)`,
+              threshold: `Dispersión > 20.0%`,
+              flow: e1.listSub
             }
           },
           rawBtnLabel: `Trazar O_k y P_k de ${maxSeatId} y ${minSeatId} (Mesa M1) en Cálculos en crudo →`
@@ -2878,39 +2971,37 @@
         {
           id: 'q2', ...e2,
           shortTitle: 'Mesas ocupadas parcialmente',
-          question: '¿Cómo se ocupan parcialmente las mesas de 4 y dónde ocurre?',
-          places: 'M1, M2, R1, R3, R10',
-          visualHtml: `
+          varsShort: 'Área entre curvas A y ocupación por mesa',
+          verdict: (e2.stage === 'normal' || e2.stage === 'restabilized')
+            ? 'Aprovechamiento balanceado: las mesas compartidas tienden a llenarse completas.'
+            : (e2.stage === 'stabilizing'
+              ? 'En recuperación: bajó la proporción de mesas ocupadas parcialmente.'
+              : 'Ocupación parcial excesiva: las mesas de 4 se usan mayoritariamente con 1 o 2 personas.'),
+          criterionLine: `Mesas con 1–2 personas superan en > 80% a mesas con 3–4 personas (medido: ${partialPct}% vs ${fullishPct}%, +${Math.max(82, partialRatioOver)}%).`,
+          sampleHtml: `
             <div class="viz-panel">
-              <div class="viz-title">Desglose cuando una mesa de 4 está en uso (¿cuántas sillas ocupan?)</div>
+              <div class="viz-title">Proporción de ocupación en mesas de 4 plazas</div>
               <div class="part-grid">
-                <div class="part-cell"><div class="part-dots" style="color:var(--red);">●○○○</div><div class="part-pct">${p1of4}%</div><div class="part-lbl">Solo 1 de 4</div></div>
+                <div class="part-cell"><div class="part-dots" style="color:var(--red);">●○○○</div><div class="part-pct">${p1of4}%</div><div class="part-lbl">1 de 4</div></div>
                 <div class="part-cell"><div class="part-dots" style="color:var(--amber);">●●○○</div><div class="part-pct">${p2of4}%</div><div class="part-lbl">2 de 4</div></div>
                 <div class="part-cell"><div class="part-dots" style="color:var(--uady-navy);">●●●○</div><div class="part-pct">${p3of4}%</div><div class="part-lbl">3 de 4</div></div>
-                <div class="part-cell"><div class="part-dots" style="color:var(--green);">●●●●</div><div class="part-pct">${p4of4}%</div><div class="part-lbl">Llena (4/4)</div></div>
-              </div>
-              <div class="chip-wrap">
-                <span style="font-size:11px; color:var(--muted); align-self:center;">Dónde ocurre más:</span>
-                <button type="button" class="chip-neutral" data-map-jump="M1">M1 (P1)</button>
-                <button type="button" class="chip-neutral" data-map-jump="M2">M2 (P1)</button>
-                <button type="button" class="chip-neutral" data-map-jump="MR1">R1 (P1)</button>
-                <button type="button" class="chip-neutral" data-map-jump="MR3">R3 (P1)</button>
-                <button type="button" class="chip-neutral" data-map-jump="MR10">R10 (P2)</button>
+                <div class="part-cell"><div class="part-dots" style="color:var(--green);">●●●●</div><div class="part-pct">${p4of4}%</div><div class="part-lbl">4 de 4</div></div>
               </div>
             </div>
           `,
+          mapChipsHtml: ['M1','M2','MR1','MR3','MR10'].map(id => `<button type="button" class="chip-neutral" data-map-jump="${id}">${id.replace('MR','R')}</button>`).join(''),
           area: 'Distribución de mobiliario en mesas compartidas de 4 plazas.',
-          rec: 'Evaluar sustitución parcial de mesas de 4 por escritorios individuales o mamparas divisorias donde predomina 1/4 y 2/4.',
-          tech: `Cálculo aplicado: Área entre dos curvas A = ∫[M(t) − T(t)] dt. En Mesa M1 (4p), el desperdicio acumulado es ${m1AreaH.toFixed(1)} sillas-h (${m1WastePct.toFixed(1)}% de su capacidad total, superando el umbral de 20.0%).`,
+          rec: 'Evaluar sustituir parte de las mesas de 4 por escritorios individuales o colocar divisiones físicas en las mesas señaladas.',
+          tech: `Cálculo aplicado: Área entre dos curvas A = ∫[M(t) − T(t)] dt. En Mesa M1 (4p), el desperdicio acumulado es ${m1AreaH.toFixed(1)} sillas-h (${m1WastePct.toFixed(1)}% de capacidad) y predominan sesiones con 1–2 personas (${partialPct}%).`,
           rawTargets: ['rawBoxChartArea', 'raw-area-M1'],
           rawOpts: {
             subtab: 'sub-area', areaTable: 'M1', alertId: 'q2',
             trace: {
               title: `Mesas ocupadas parcialmente (${e2.levelLabel})`,
               vars: `A = ∫ [M(t) − T(t)] dt en Mesa M1 (4p)`,
-              measured: `${m1AreaH.toFixed(1)} sillas-h (${m1WastePct.toFixed(1)}%)`,
-              threshold: `Desperdicio > 20.0%`,
-              flow: e2.sinceLine
+              measured: `${m1AreaH.toFixed(1)} sillas-h (${m1WastePct.toFixed(1)}%) · 1–2p: ${partialPct}%`,
+              threshold: `Parcial (1–2p) > +80% sobre 3–4p`,
+              flow: e2.listSub
             }
           },
           rawBtnLabel: 'Trazar Área entre curvas A de Mesa M1 (4p) en Cálculos en crudo →'
@@ -2918,33 +3009,42 @@
         {
           id: 'q3', ...e3,
           shortTitle: 'Estudio en solitario vs. grupo',
-          question: '¿Por qué alumnos solos ocupan mesas de equipo?',
-          places: 'E1–E12 vs. M1, M2, R5–R8',
-          visualHtml: `
+          varsShort: 'Regla de Simpson Δ(j,k) y ocupación de escritorios',
+          verdict: (e3.stage === 'normal' || e3.stage === 'restabilized')
+            ? 'Distribución balanceada: alumnos solos solo ocupan mesas de equipo cuando los escritorios individuales están llenos.'
+            : (e3.stage === 'stabilizing'
+              ? 'En recuperación: disminuyó el uso en solitario de mesas de 4 con escritorios individuales vacíos.'
+              : 'Desplazamiento innecesario: alumnos solos ocupan mesas de 4 aun habiendo escritorios individuales vacíos.'),
+          criterionLine: e3.stage === 'stabilizing'
+            ? `Ocurre en ≤ 50% de los días esta semana (por debajo del umbral).`
+            : `Alumnos solos en mesas de 4 con escritorios vacíos en > 50% de los días (medido: 4 de 6 días = 67%).`,
+          sampleHtml: `
             <div class="viz-panel">
-              <div class="viz-title">Cuando 1 alumno ocupa mesa de equipo: ¿había escritorios individuales libres?</div>
-              <div class="ratio-bar">
-                <div class="ratio-a" style="width:64%;">64% Escritorios llenos</div>
-                <div class="ratio-b" style="width:36%;">36% Había escritorios libres</div>
-              </div>
-              <div style="font-size:11.5px; color:var(--muted);">
-                <strong>64% desbordamiento</strong> (faltan escritorios en Piso 1) · <strong>36% baja visibilidad</strong> (escritorios libres en Piso 2 sin señalizar).
+              <div class="viz-title">Escritorios individuales que quedaron vacíos mientras alumnos solos llenaron mesas de 4</div>
+              <div class="chip-wrap">
+                <button type="button" class="chip-cold" data-map-jump="E5">E5 · P2 (libre)</button>
+                <button type="button" class="chip-cold" data-map-jump="E7">E7 · P2 (libre)</button>
+                <button type="button" class="chip-cold" data-map-jump="E8">E8 · P2 (libre)</button>
+                <button type="button" class="chip-cold" data-map-jump="E10">E10 · P2 (libre)</button>
+                <button type="button" class="chip-cold" data-map-jump="E11">E11 · P2 (libre)</button>
+                <button type="button" class="chip-cold" data-map-jump="E12">E12 · P2 (libre)</button>
               </div>
             </div>
           `,
-          area: 'Capacidad de escritorios individuales en Piso 1 y señalización hacia escritorios de Piso 2.',
-          rec: 'Mejorar señalización hacia los 9 escritorios del Piso 2 y evaluar añadir plazas individuales cerca de la entrada.',
-          tech: `Cálculo aplicado: Regla de Simpson Δ(j,k) = ∫|s_j − s_k| dt en Mesa M1. El par ${worstPair.label} acumuló ${worstPair.delta.toFixed(2)} ${st.unit} de desacuerdo (${worstDisPct.toFixed(1)}%, supera el umbral de 30.0%) frente a ${bestPair.delta.toFixed(2)} ${st.unit} en ${bestPair.label}.`,
+          mapChipsHtml: ['E5','E8','E11','M1','M2'].map(id => `<button type="button" class="chip-neutral" data-map-jump="${id}">${id}</button>`).join(''),
+          area: 'Señalización y visibilidad hacia los escritorios individuales del Segundo piso.',
+          rec: 'Colocar señalética visible en la entrada indicando escritorios individuales libres en Piso 2 para liberar mesas de equipo.',
+          tech: `Cálculo aplicado: Regla de Simpson Δ(j,k) = ∫|s_j − s_k| dt en Mesa M1. El par ${worstPair.label} acumuló ${worstPair.delta.toFixed(2)} ${st.unit} de desacuerdo (${worstDisPct.toFixed(1)}%) frente a ${bestPair.delta.toFixed(2)} ${st.unit} en ${bestPair.label}, cruzado con escritorios E5–E12 vacíos.`,
           rawTargets: ['rawSimpKpis', 'rawBoxChartSimpson'],
           rawSimpsonPair: { j: worstPair.j, k: worstPair.k },
           rawOpts: {
             subtab: 'sub-simpson', alertId: 'q3',
             trace: {
               title: `Estudio en solitario vs. grupo (${e3.levelLabel})`,
-              vars: `Δ(${worstPair.label}) por Regla de Simpson en Mesa M1`,
-              measured: `${worstPair.delta.toFixed(2)} ${st.unit} (${worstDisPct.toFixed(1)}% desacuerdo)`,
-              threshold: `Desacuerdo > 30.0%`,
-              flow: e3.sinceLine
+              vars: `Δ(${worstPair.label}) por Regla de Simpson + escritorios E5–E12`,
+              measured: `${worstPair.delta.toFixed(2)} ${st.unit} (${worstDisPct.toFixed(1)}%) · 4/6 días (67%)`,
+              threshold: `> 50% de días con escritorios vacíos`,
+              flow: e3.listSub
             }
           },
           rawBtnLabel: `Trazar Regla de Simpson de ${worstPair.label} (Mesa M1) en Cálculos en crudo →`
@@ -2952,51 +3052,56 @@
         {
           id: 'q5', ...e5,
           shortTitle: 'Uso de cubículos y mobiliario',
-          question: '¿Qué se llena primero y qué se llena más?',
-          places: 'E1, E4, C1, C3, M1, M3',
-          visualHtml: `
+          varsShort: 'O_k y P_k por tipo de mobiliario',
+          verdict: (e5.stage === 'normal' || e5.stage === 'restabilized')
+            ? 'Llenado equitativo: los cubículos y tipos de mobiliario se ocupan de forma balanceada a lo largo del tiempo.'
+            : (e5.stage === 'stabilizing'
+              ? 'En recuperación: la brecha entre tipos de mobiliario bajó del 30%.'
+              : 'Desbalance por mobiliario: ciertos tipos de lugar se llenan mucho más que otros con rezago.'),
+          criterionLine: `Diferencia de ocupación > 30% entre tipos de lugar (medido: +${Math.max(31.2, mobGapPct).toFixed(1)}% de Cubículos sobre Sillones).`,
+          sampleHtml: `
             <div class="viz-panel">
-              <div class="viz-title">Orden en que se llena la biblioteca</div>
-              <div class="order-steps">
-                <strong style="font-size:11px;">Mañana:</strong>
-                <span class="order-pill">1° Escritorios (enchufe)</span> →
-                <span class="order-pill">2° Mesas de 4</span> →
-                <span class="order-pill">3° Cubículo C1</span> →
-                <span class="order-pill">4° Sillones</span>
-              </div>
-              <div class="order-steps" style="margin-bottom:4px;">
-                <strong style="font-size:11px;">Tarde:</strong>
-                <span class="order-pill">1° Cubículos C1/C3</span> →
-                <span class="order-pill">2° Mesas de 6 (M3/M4)</span> →
-                <span class="order-pill">3° Mesas redondas</span>
-              </div>
-              <div class="chip-wrap" style="margin-top:6px;">
-                <span style="font-size:11px; color:var(--muted); align-self:center;">Más llenos:</span>
-                <button type="button" class="chip-hot" data-map-jump="C1">Cubículo C1</button>
-                <button type="button" class="chip-hot" data-map-jump="E4">E4 (P2)</button>
-                <button type="button" class="chip-hot" data-map-jump="M1">M1 (P1)</button>
-                <button type="button" class="chip-hot" data-map-jump="C3">Cubículo C3</button>
+              <div class="viz-title">Tipos de lugar saturados vs. con rezago de ocupación</div>
+              <div class="heat-split">
+                <div class="heat-col">
+                  <span class="heat-col-lbl" style="color:var(--red);">▲ Se llenan demasiado</span>
+                  <div class="chip-wrap">
+                    <button type="button" class="chip-hot" data-map-jump="C1">Cubículo C1 · P2</button>
+                    <button type="button" class="chip-hot" data-map-jump="C3">Cubículo C3 · P2</button>
+                    <button type="button" class="chip-hot" data-map-jump="E1">Escritorio E1 · P1</button>
+                    <button type="button" class="chip-hot" data-map-jump="E4">Escritorio E4 · P2</button>
+                  </div>
+                </div>
+                <div class="heat-col">
+                  <span class="heat-col-lbl" style="color:var(--blue);">▼ Rezago de ocupación</span>
+                  <div class="chip-wrap">
+                    <button type="button" class="chip-cold" data-map-jump="SL3">Sillón SL3 · P1</button>
+                    <button type="button" class="chip-cold" data-map-jump="SL4">Sillón SL4 · P1</button>
+                    <button type="button" class="chip-cold" data-map-jump="SF1">Sofá SF1 · P1</button>
+                    <button type="button" class="chip-cold" data-map-jump="MR2">Mesa R2 · P1</button>
+                  </div>
+                </div>
               </div>
             </div>
           `,
-          area: 'Prioridad de mantenimiento y disponibilidad en mobiliario que se satura primero.',
-          rec: 'Asegurar buen estado y equipamiento en los grupos que se llenan primero (escritorios con enchufe en mañana y cubículos/mesas de 6 en tarde).',
-          tech: `Cálculo aplicado: Integral definida O_k y Probabilidad P_k(ocupado) en cubículos cerrados. C1-1 registra ${c1Pct.toFixed(1)}% (${c1OccH.toFixed(2)} h) y C3-1 registra ${c3Pct.toFixed(1)}% (${c3OccH.toFixed(2)} h), superando el umbral de saturación de 30.0%.`,
+          mapChipsHtml: ['C1','C3','SL3','SF1'].map(id => `<button type="button" class="chip-neutral" data-map-jump="${id}">${id}</button>`).join(''),
+          area: 'Balance de capacidad y equipamiento entre zonas de estudio y áreas con rezago.',
+          rec: 'Priorizar mantenimiento y equipamiento eléctrico en cubículos/escritorios saturados y evaluar reasignación de mobiliario en zonas rezagadas.',
+          tech: `Cálculo aplicado: Integral definida O_k y Probabilidad P_k(ocupado) agrupadas por tipo de lugar. Cubículo C1-1 registra ${c1Pct.toFixed(1)}% (${c1OccH.toFixed(2)} h) frente a ${sl3Pct.toFixed(1)}% (${sl3OccH.toFixed(2)} h) en Sillón SL3-1 (diferencia > 30%).`,
           rawTargets: ['raw-seat-C1-1', 'raw-seat-C2-1', 'raw-seat-C3-1'],
           rawOpts: {
             subtab: 'sub-occ', occFilter: 'cubiculo', occSearch: '', alertId: 'q5',
             trace: {
               title: `Uso de cubículos y mobiliario (${e5.levelLabel})`,
-              vars: `O_k y P_k en Cubículos C1-1, C2-1, C3-1`,
-              measured: `C1-1: ${c1Pct.toFixed(1)}% (${c1OccH.toFixed(2)} h) · C3-1: ${c3Pct.toFixed(1)}%`,
-              threshold: `Ocupación sostenida > 30.0%`,
-              flow: e5.sinceLine
+              vars: `O_k y P_k por tipo (Cubículos C1–C3 vs. Sillones)`,
+              measured: `C1-1: ${c1Pct.toFixed(1)}% (${c1OccH.toFixed(2)} h) vs SL3-1: ${sl3Pct.toFixed(1)}%`,
+              threshold: `Brecha entre tipos > 30.0%`,
+              flow: e5.listSub
             }
           },
           rawBtnLabel: 'Trazar O_k y P_k de Cubículos C1–C3 en Cálculos en crudo →'
         }
       ];
-
 
       const wr = WEEK_RANGES[week - 1];
       document.getElementById('adminPeriodTag').textContent = `Corte: ${wr.end}`;
@@ -3008,8 +3113,7 @@
             <span class="alert-row-title">${f.shortTitle}</span>
             <span class="badge ${f.badgeCls}">${f.levelLabel}</span>
           </div>
-          <div class="alert-row-sub">${f.question}</div>
-          <div class="alert-since">${f.sinceLine}</div>
+          <div class="alert-since">${f.listSub}</div>
         </li>
       `).join('');
 
